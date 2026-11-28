@@ -1,8 +1,8 @@
 # Skyfall Isle
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-ffd05e?style=flat-square)](./LICENSE)
-[![Built with Freebuff](https://img.shields.io/badge/built%20with-Freebuff-2a8d8b?style=flat-square)](https://freebuff.com/)
-[![make.fun — Make Minecraft with a twist](https://img.shields.io/badge/make.fun-Make%20Minecraft-b5597a?style=flat-square)](https://make.fun/)
+[![make.fun · make-minecraft-01](https://make.fun/badge/make-minecraft-01.svg)](https://make.fun/bounty/make-minecraft-01?utm_source=github&utm_medium=readme&utm_campaign=make-minecraft-01)
+[![rank](https://make.fun/badge/make-minecraft-01/zavonlame/make-minecraft-01/rank.svg)](https://make.fun/bounty/make-minecraft-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=make-minecraft-01)
+[![reward](https://make.fun/badge/make-minecraft-01/zavonlame/make-minecraft-01/reward.svg)](https://make.fun/bounty/make-minecraft-01?utm_source=github&utm_medium=readme&utm_campaign=make-minecraft-01)
 
 A side-view voxel sandbox on a small isle floating in a twilit sky, played with the keyboard and the
 mouse in a desktop browser. Mine blocks, build with them, dig down into the dark underside and climb
