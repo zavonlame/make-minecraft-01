@@ -1,146 +1,16 @@
-<!DOCTYPE html>
-<html lang="id">
+<!doctype html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:,">
-<title>Skyfall Isle — Prototype</title>
+<title>Pocket Quarry</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #1a0f2e;
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; }
-  #gameCanvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
-
-  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
-  .panel { background: rgba(12, 6, 24, 0.62); border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 10px; padding: 8px 12px; backdrop-filter: blur(2px); }
-  #topLeft { position: absolute; top: 12px; left: 12px; min-width: 240px;
-    font-size: 15px; font-weight: 600; letter-spacing: 0.4px; line-height: 1.5; }
-  #topRight { position: absolute; top: 12px; right: 12px; text-align: right;
-    font-size: 13px; line-height: 1.5; color: #cfe8ff; }
-  #integrityBar { height: 10px; background: rgba(255,255,255,0.16); border-radius: 5px;
-    margin: 4px 0 2px; overflow: hidden; }
-  #integrityFill { height: 100%; width: 100%; background: #62d84e; border-radius: 5px; }
-  #crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px;
-    transform: translate(-50%, -50%); opacity: 0.9; }
-  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: #fff; }
-  #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
-  #crosshair::after { left: 0; top: 10px; width: 22px; height: 2px; }
-  #hotbar { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
-    display: flex; gap: 6px; }
-  .slot { width: 74px; padding: 5px 6px; text-align: center; font-size: 11px;
-    background: rgba(12, 6, 24, 0.62); border: 1px solid rgba(255,255,255,0.22);
-    border-radius: 8px; color: #ddd; }
-  .slot.selected { border-color: #ffd27a; color: #fff; box-shadow: 0 0 0 2px rgba(255,210,122,0.45); }
-  .swatch { display: block; width: 22px; height: 22px; margin: 0 auto 3px; border-radius: 4px;
-    border: 1px solid rgba(255,255,255,0.35); }
-  .swatch-grass { background: linear-gradient(#62b844 45%, #7a5230 45%); }
-  .swatch-dirt { background: #7a5230; }
-  .swatch-stone { background: #82828a; }
-  .swatch-wood { background: #7c5a30; }
-  .swatch-leaves { background: #37853a; }
-  .swatch-crystalBlock { background: #2fb9c4; }
-  #toast { position: absolute; top: 84px; left: 50%; transform: translateX(-50%);
-    background: rgba(12, 6, 24, 0.78); border: 1px solid rgba(255,210,122,0.5);
-    padding: 8px 16px; border-radius: 20px; font-size: 14px; opacity: 0;
-    transition: opacity 0.25s; white-space: nowrap; }
-  #toast.show { opacity: 1; }
-
-  .overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center;
-    justify-content: center; background: rgba(10, 4, 22, 0.55); }
-  .overlay.hidden { display: none; }
-  .card { text-align: center; max-width: 560px; padding: 34px 40px; background: rgba(12, 6, 24, 0.82);
-    border: 1px solid rgba(255, 210, 122, 0.4); border-radius: 18px; }
-  .card h1 { font-size: 52px; letter-spacing: 4px; color: #ffd27a; margin-bottom: 6px; }
-  .card h2 { font-size: 44px; letter-spacing: 3px; margin-bottom: 8px; }
-  .card h2.win { color: #62d84e; }
-  .card h2.lose { color: #ff6b6b; }
-  .card p { font-size: 16px; line-height: 1.55; color: #e8e0f5; margin-bottom: 10px; }
-  .card .controls { font-size: 13.5px; color: #b9a8d8; margin: 14px 0 20px; line-height: 1.8; }
-  .card .stats { font-size: 17px; font-weight: 600; color: #fff; margin-bottom: 18px; }
-  .btn { pointer-events: auto; cursor: pointer; font-size: 19px; font-weight: 700;
-    color: #1a0f2e; background: #ffd27a; border: none; border-radius: 12px;
-    padding: 13px 34px; letter-spacing: 1px; }
-  .btn:hover { background: #ffe1a1; }
-  .note { margin-top: 16px; font-size: 12px; color: #8f7fb5; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #11141b; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; touch-action: none; }
 </style>
 </head>
 <body>
-<canvas id="gameCanvas"></canvas>
-
-<div id="hud">
-  <div id="topLeft" class="panel">
-    <div id="crystals">KRISTAL 0 dibawa · 0/6 di beacon</div>
-    <div id="integrityBar"><div id="integrityFill"></div></div>
-    <div id="integrityText">INTEGRITAS 100.0%</div>
-    <div id="timer">WAKTU 00:00</div>
-    <div id="score">SKOR 0</div>
-  </div>
-  <div id="topRight" class="panel">
-    <div id="nearest"></div>
-    <div id="muteTag"></div>
-  </div>
-  <div id="crosshair"></div>
-  <div id="hotbar"></div>
-  <div id="toast"></div>
-</div>
-
-<div id="overlayTitle" class="overlay">
-  <div class="card">
-    <h1>SKYFALL ISLE</h1>
-    <p>Pulau ini runtuh. Bangun sebelum jatuh.</p>
-    <p>Kumpulkan <b>6 kristal langit</b> dan nyalakan beacon di tengah pulau —
-    sebelum pulau hancur di bawah kakimu atau kamu jatuh ke jurang.</p>
-    <div class="controls">
-      WASD jalan &nbsp;·&nbsp; Mouse arah &nbsp;·&nbsp; Spasi lompat<br>
-      Klik kiri hancurkan &nbsp;·&nbsp; Klik kanan pasang blok &nbsp;·&nbsp; 1–6 / scroll pilih blok<br>
-      E isi beacon &nbsp;·&nbsp; R restart &nbsp;·&nbsp; P screenshot &nbsp;·&nbsp; M bisu
-    </div>
-    <button id="btnPlay" class="btn">MAIN</button>
-    <div class="note">Prototype — bukan submission make.fun</div>
-  </div>
-</div>
-
-<div id="overlayWin" class="overlay hidden">
-  <div class="card">
-    <h2 class="win">MENANG!</h2>
-    <p>Beacon menyala — sinar menembus langit. Pulau terselamatkan.</p>
-    <div id="winStats" class="stats"></div>
-    <button id="btnAgainWin" class="btn">MAIN LAGI</button>
-  </div>
-</div>
-
-<div id="overlayLose" class="overlay hidden">
-  <div class="card">
-    <h2 class="lose">KALAH</h2>
-    <p id="loseReason"></p>
-    <div id="loseStats" class="stats"></div>
-    <button id="btnAgainLose" class="btn">COBA LAGI (R)</button>
-  </div>
-</div>
-
-<script src="vendor/three.min.js"></script>
-<script src="src/config.js"></script>
-<script src="src/sound.js"></script>
-<script src="src/world.js"></script>
-<script src="src/crumble.js"></script>
-<script src="src/crystals.js"></script>
-<script src="src/player.js"></script>
-<script src="src/render.js"></script>
-<script src="src/input.js"></script>
-<script src="src/hud.js"></script>
-<script src="src/shots.js"></script>
-<script src="src/main.js"></script>
-<script>
-  window.addEventListener('DOMContentLoaded', function () {
-    try {
-      Skyfall.Main.init('gameCanvas');
-    } catch (err) {
-      document.body.innerHTML = '<pre style="color:#fff;padding:20px">INIT ERROR: ' +
-        String(err && err.stack || err) + '</pre>';
-      window.__initError = String(err && err.stack || err);
-    }
-  });
-</script>
+<canvas id="game" aria-label="Pocket Quarry: dig through the block ground, place blocks and bring up six gems"></canvas>
+<script type="module" src="./src/main.js"></script>
 </body>
 </html>
