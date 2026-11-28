@@ -1,43 +1,71 @@
-// Every tuning number of Pocket Quarry in one place: the world's size, the blocks, the player's
-// body and speed, and how far it reaches. Tiles are the unit of length; seconds the unit of time.
+// Every tuning number of Skyfall Isle in one place: the world, the blocks and their colours, the
+// walker's body, how far it reaches, and how fast the isle's edge gives way. Tiles are the unit of
+// length, seconds the unit of time.
 
 /** The fixed simulation step, in seconds. */
 export const STEP = 1 / 60;
 /** The drawing surface, in pixels; the canvas is scaled to the window. */
 export const VIEW = { width: 1280, height: 720 };
 /** One tile on screen, in pixels. */
-export const TILE = 32;
-/** The world, in tiles. */
-export const WORLD = { width: 72, height: 44, surface: 14 };
-/** How many gems a world hides, and how many lava pools lie at its bottom. */
-export const GEMS = 6;
-export const LAVA_POOLS = 4;
-/** Every this many seconds each loose block with air under it falls one tile: the twist. */
-export const FALL_EVERY = 0.12;
+export const TILE = 24;
+
+/** The world, in tiles, and the isle's lens shape at its middle. */
+export const WORLD = {
+  width: 112,
+  height: 96,
+  centerX: 56,
+  centerY: 36,
+  radiusX: 23,
+  radiusY: 11,
+  /** Below this tile the sky is void: a walker under it is lost. */
+  voidY: 60,
+};
+
+/** Sunshards that must reach the Skyheart for the isle to be whole. */
+export const SHARDS_TO_WIN = 5;
+
+/** The walker: its box, how it moves, and how far it reaches to dig and place. */
+export const PLAYER = { width: 0.72, height: 1.6, speed: 6.4, jump: 12.4, gravity: 34, reach: 5 };
+
+/** The twist's clock: the second between crumbling blocks, at the first shard and at the last. */
+export const CRUMBLE = {
+  first: 2.7,
+  fastest: 1.15,
+  perShard: 0.3,
+  warn: 1.4,
+  minRadius: 5.5,
+  /** How many cells a delivery shakes loose at once. */
+  burst: 2,
+};
 
 export const AIR = 0;
-export const GRASS = 1;
-export const DIRT = 2;
-export const STONE = 3;
-export const SAND = 4;
-export const GEM = 5;
-export const LAVA = 6;
-export const BEDROCK = 7;
+export const BLOOM = 1;
+export const PUFF = 2;
+export const ASH = 3;
+export const CLOUD = 4;
+export const SHARD = 5;
+export const CORE = 6;
 
-/** Each block kind: its name, its flat colour, whether it is solid, and whether it falls when nothing holds it. */
+/**
+ * Each block kind: its name, its palette (face, lit top, dark underside) and whether it is solid.
+ * `grain` picks the texture the renderer draws; `glow` is the light a block throws.
+ */
 export const BLOCKS = [
-  { name: 'Air', color: null, solid: false, loose: false },
-  { name: 'Grass', color: '#4f9a3a', solid: true, loose: false },
-  { name: 'Dirt', color: '#8a5a36', solid: true, loose: false },
-  { name: 'Stone', color: '#7b7f87', solid: true, loose: false },
-  { name: 'Sand', color: '#d8c27a', solid: true, loose: true },
-  { name: 'Gem', color: '#43d1e0', solid: true, loose: false },
-  { name: 'Lava', color: '#e2541c', solid: false, loose: false },
-  { name: 'Bedrock', color: '#2c2d33', solid: true, loose: false },
+  { name: 'Air', solid: false },
+  { name: 'Bloommoss', solid: true, color: '#5ec9a1', light: '#94f0c8', dark: '#2c8468', grain: 'tuft' },
+  { name: 'Puffstone', solid: true, color: '#bfaee3', light: '#e3d6f8', dark: '#8a74b8', grain: 'speck' },
+  { name: 'Ashbrick', solid: true, color: '#575185', light: '#7b74ab', dark: '#37325a', grain: 'brick' },
+  { name: 'Cloudglass', solid: true, color: '#cde9f7', light: '#ffffff', dark: '#84b3cf', grain: 'glass', glow: 'rgba(168,226,255,0.17)' },
+  { name: 'Sunshard', solid: true, color: '#ffd05e', light: '#fff6cc', dark: '#c4852a', grain: 'crystal', glow: 'rgba(255,206,96,0.45)' },
+  { name: 'Skyheart', solid: true, color: '#ffbf5f', light: '#fff1c6', dark: '#a9661c', grain: 'heart', glow: 'rgba(255,196,110,0.55)' },
 ];
 
-/** The blocks the player can place, in hotbar order (keys 1 to 3); grass digs out as dirt. */
-export const HOTBAR = [DIRT, SAND, STONE];
+/** The blocks the walker builds with, in hotbar order. */
+export const HOTBAR = [PUFF, ASH, CLOUD, BLOOM];
+/** What a fresh run carries, keyed by block id. */
+export const START_CARRIED = { [BLOOM]: 4, [PUFF]: 22, [ASH]: 6, [CLOUD]: 3 };
 
-export const PLAYER = { width: 0.75, height: 1.7, speed: 6, jump: 11.5, gravity: 32, reach: 4.5 };
-export const BEST_KEY = 'pocket-quarry-best';
+/** The sky's palette, from the top of the frame down to the horizon. */
+export const SKY = ['#171033', '#33204f', '#6a3260', '#b7547a', '#ef9b74', '#ffd7a6'];
+
+export const BEST_KEY = 'skyfall-isle-best';
