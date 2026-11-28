@@ -1,64 +1,123 @@
-// The digger: a box that walks, jumps and falls through the block grid, stopped by solid cells
-// on each axis in turn, and the reach test for which cell the mouse points at.
-import { LAVA, PLAYER } from './config.js';
+// Skyfall Isle — first-person player: movement, gravity, voxel collision.
+// Classic script. Position is the player's feet. Yaw 0 faces -Z.
+(function () {
+  'use strict';
+  window.Skyfall = window.Skyfall || {};
+  var S = window.Skyfall;
+  var C = S.Config;
 
-export function createPlayer(world) {
-  const body = { x: 0, y: 0, vx: 0, vy: 0, onGround: false, facing: 1 };
-
-  function spawn(x) {
-    body.x = x + 0.5 - PLAYER.width / 2;
-    body.y = world.topAt(x) - PLAYER.height - 0.01;
-    body.vx = 0;
-    body.vy = 0;
+  function Player() {
+    this.pos = new THREE.Vector3(0, 10, 0);
+    this.vel = new THREE.Vector3(0, 0, 0);
+    this.yaw = 0;
+    this.pitch = 0;
+    this.onGround = false;
   }
 
-  function blocked(x, y) {
-    const x0 = Math.floor(x);
-    const x1 = Math.floor(x + PLAYER.width - 1e-4);
-    const y0 = Math.floor(y);
-    const y1 = Math.floor(y + PLAYER.height - 1e-4);
-    for (let cy = y0; cy <= y1; cy += 1) for (let cx = x0; cx <= x1; cx += 1) if (world.solid(cx, cy)) return true;
-    return false;
-  }
+  Player.prototype.spawn = function (world) {
+    var s = world.spawn;
+    this.pos.set(s.x, s.y, s.z);
+    this.vel.set(0, 0, 0);
+    this.yaw = s.yaw;
+    this.pitch = -0.04;
+    this.onGround = false;
+  };
 
-  /** Advance one step with `move` (-1, 0, 1) and `jump`; returns true when the body touches lava. */
-  function update(dt, move, jump) {
-    body.vx = move * PLAYER.speed;
-    if (move !== 0) body.facing = move;
-    if (jump && body.onGround) body.vy = -PLAYER.jump;
-    body.vy = Math.min(body.vy + PLAYER.gravity * dt, 30);
+  Player.prototype.teleport = function (x, y, z, yaw, pitch) {
+    this.pos.set(x, y, z);
+    this.vel.set(0, 0, 0);
+    if (yaw !== undefined) this.yaw = yaw;
+    if (pitch !== undefined) this.pitch = pitch;
+    this.onGround = false;
+  };
 
-    const nx = body.x + body.vx * dt;
-    if (!blocked(nx, body.y)) body.x = nx;
-    else body.vx = 0;
+  Player.prototype.eye = function (out) {
+    out = out || new THREE.Vector3();
+    out.set(this.pos.x, this.pos.y + C.EYE_HEIGHT, this.pos.z);
+    return out;
+  };
 
-    const ny = body.y + body.vy * dt;
-    body.onGround = false;
-    if (!blocked(body.x, ny)) body.y = ny;
-    else {
-      if (body.vy > 0) {
-        body.y = Math.floor(ny + PLAYER.height) - PLAYER.height - 0.001;
-        body.onGround = true;
-      } else body.y = Math.ceil(ny);
-      body.vy = 0;
+  Player.prototype.forward = function (out) {
+    out = out || new THREE.Vector3();
+    out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    return out;
+  };
+
+  Player.prototype._collides = function (world, x, y, z) {
+    var hw = C.PLAYER_HALF, h = C.PLAYER_HEIGHT;
+    var x0 = Math.floor(x - hw), x1 = Math.floor(x + hw - 1e-6);
+    var y0 = Math.floor(y), y1 = Math.floor(y + h - 1e-6);
+    var z0 = Math.floor(z - hw), z1 = Math.floor(z + hw - 1e-6);
+    for (var bx = x0; bx <= x1; bx++) {
+      for (var by = y0; by <= y1; by++) {
+        for (var bz = z0; bz <= z1; bz++) {
+          if (world.isSolid(bx, by, bz)) return true;
+        }
+      }
     }
-    if (blocked(body.x, body.y)) body.y -= 1; // a block fell onto the player: step up out of it
-    const fx = Math.floor(body.x + PLAYER.width / 2);
-    const fy = Math.floor(body.y + PLAYER.height - 0.2);
-    return world.get(fx, fy) === LAVA || world.get(fx, fy + 1) === LAVA;
-  }
+    return false;
+  };
 
-  /** Whether a cell is within reach of the player's middle. */
-  function reaches(cx, cy) {
-    const mx = body.x + PLAYER.width / 2;
-    const my = body.y + PLAYER.height / 2;
-    return Math.hypot(cx + 0.5 - mx, cy + 0.5 - my) <= PLAYER.reach;
-  }
+  Player.prototype._moveAxis = function (world, axis, delta) {
+    if (delta === 0) return;
+    var p = this.pos;
+    var hw = C.PLAYER_HALF, h = C.PLAYER_HEIGHT;
+    if (axis === 'x') {
+      p.x += delta;
+      if (this._collides(world, p.x, p.y, p.z)) {
+        if (delta > 0) p.x = Math.floor(p.x + hw) - hw - 0.001;
+        else p.x = Math.floor(p.x - hw) + 1 + hw + 0.001;
+        this.vel.x = 0;
+      }
+    } else if (axis === 'z') {
+      p.z += delta;
+      if (this._collides(world, p.x, p.y, p.z)) {
+        if (delta > 0) p.z = Math.floor(p.z + hw) - hw - 0.001;
+        else p.z = Math.floor(p.z - hw) + 1 + hw + 0.001;
+        this.vel.z = 0;
+      }
+    } else {
+      p.y += delta;
+      if (this._collides(world, p.x, p.y, p.z)) {
+        if (delta < 0) {
+          p.y = Math.floor(p.y) + 1;
+          this.onGround = true;
+        } else {
+          p.y = Math.floor(p.y + h) - h - 0.001;
+        }
+        this.vel.y = 0;
+      }
+    }
+  };
 
-  /** Whether a cell overlaps the player's box (no placing a block inside yourself). */
-  function overlaps(cx, cy) {
-    return cx + 1 > body.x && cx < body.x + PLAYER.width && cy + 1 > body.y && cy < body.y + PLAYER.height;
-  }
+  Player.prototype.update = function (dt, input, world) {
+    var fwd = this.forward();
+    var right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    var wx = 0, wz = 0;
+    if (input.f) { wx += fwd.x; wz += fwd.z; }
+    if (input.b) { wx -= fwd.x; wz -= fwd.z; }
+    if (input.r) { wx += right.x; wz += right.z; }
+    if (input.l) { wx -= right.x; wz -= right.z; }
+    var len = Math.hypot(wx, wz);
+    if (len > 0) { wx /= len; wz /= len; }
+    var accel = this.onGround ? 14 : 5;
+    this.vel.x += (wx * C.WALK_SPEED - this.vel.x) * Math.min(1, accel * dt);
+    this.vel.z += (wz * C.WALK_SPEED - this.vel.z) * Math.min(1, accel * dt);
 
-  return { body, spawn, update, reaches, overlaps };
-}
+    this.vel.y += C.GRAVITY * dt;
+    if (this.vel.y < -32) this.vel.y = -32;
+    if (input.jump && this.onGround) {
+      this.vel.y = C.JUMP_VELOCITY;
+      this.onGround = false;
+    }
+
+    this.onGround = false;
+    this._moveAxis(world, 'x', this.vel.x * dt);
+    this._moveAxis(world, 'z', this.vel.z * dt);
+    this._moveAxis(world, 'y', this.vel.y * dt);
+    // Note: gravity applies a small downward delta every frame, so landing
+    // is detected in _moveAxis('y') and keeps onGround true while standing.
+  };
+
+  S.Player = Player;
+})();
