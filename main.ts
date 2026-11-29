@@ -1,62 +1,71 @@
-// Role: hands in the entry by copying game/ and screenshots/ to the output folder and writing dossier.json.
+// Role: packages Skyfall Isle for the make.fun judge — stages game/ and screenshots/, then writes dossier.json.
 //
-// Skyfall Isle ships as plain static files under game/: one HTML page plus its ES modules, loaded
-// offline with no build step. This script is the only packaging step. It assembles a submission
-// folder (the grader's /output, or MAKEFUN_OUTPUT_DIR when run elsewhere), copies the playable files
-// and the real screenshots into it, then asks the untouched vendored make.fun library to describe
-// the result as dossier.json — the manifest the judge reads and the scorer rebuilds byte for byte.
+// The entry is a folder, not a build: game/index.html plus its ES modules and the four real screenshots.
+// Handing it in therefore means assembling that folder somewhere the grader reads and describing it with
+// the vendored make.fun library. Everything is located from this file's own URL, so the script behaves the
+// same whatever directory it is launched from.
 //
-// Package a run with:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-// Play locally with `node serve.ts`; staged screenshot scenes live at
-// ?shot=cover|title|mine|bridge&seed=N (see shots.json).
+//   MAKEFUN_OUTPUT_DIR=out node main.ts     # assemble into ./out
+//   node main.ts                             # assemble into /output (the grader's folder)
+//
+// Local play is `node serve.ts`; the staged screenshot scenes answer to
+// ?shot=cover|title|mine|bridge&seed=N and are listed in shots.json.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-/** The checkout folder that holds this script beside game/ and screenshots/. */
-const REPO_ROOT = dirname(fileURLToPath(import.meta.url));
+/** This checkout, resolved from the module rather than the process's working directory. */
+const CHECKOUT = fileURLToPath(new URL('.', import.meta.url));
 
-/** Where the submission is assembled: the grader's /output, or a local override. */
-const DESTINATION = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+/** Destination folder: the grader's /output unless the operator points it elsewhere. */
+const OUTPUT = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 /**
- * Ceilings that mirror the scorer's own contract. Nothing here trims oversized input: each limit
- * is a budget the game and its screenshots must stay under, so keep them comfortably inside it.
+ * The scorer's ceilings, copied from its gate.json. They exist so a submission that outgrows its budget
+ * fails loudly here, at packaging time, instead of on the judge's side.
  */
-const SCORER_LIMITS = {
-  /** Bytes of source text the dossier may quote. */
-  text_max_bytes: 163840,
-  /** The screenshot gate: how many, and how heavy each one may be. */
-  screenshots: { max: 4, max_bytes: 262144 },
-  /** The game-files gate: entries, total weight, and the longest path in UTF-8 bytes. */
+const BUDGET = {
+  text_max_bytes: 163_840,
+  screenshots: { max: 4, max_bytes: 262_144 },
   game_max_files: 993,
-  game_max_bytes: 50331648,
-  game_path_max_bytes: 1000,
+  game_max_bytes: 50_331_648,
+  game_path_max_bytes: 1_000,
 };
 
-/** Create `dest` and copy `source` into it, but only when `source` is actually there. */
-function mirror(source: string, dest: string): boolean {
+/** The trees the entry ships, as [source inside this checkout, folder name in the output]. */
+const SHIPPED_TREES = [
+  ['game', 'game'],
+  ['screenshots', 'screenshots'],
+] as const;
+
+/** Make `folder` before anything is copied into it. */
+function prepareFolder(folder: string): void {
+  mkdirSync(folder, { recursive: true });
+}
+
+/** Copy one tree when it exists; a missing tree is skipped rather than fatal. */
+function copyTree(source: string, destination: string): boolean {
   if (!existsSync(source)) return false;
-  cpSync(source, dest, { recursive: true });
+  cpSync(source, destination, { recursive: true });
   return true;
 }
 
-/** Build the submission tree: the game itself first, then the screenshots if present. */
-function assembleSubmission(): void {
-  mkdirSync(DESTINATION, { recursive: true });
-  mkdirSync(join(DESTINATION, 'screenshots'), { recursive: true });
-  mirror(join(REPO_ROOT, 'game'), join(DESTINATION, 'game'));
-  mirror(join(REPO_ROOT, 'screenshots'), join(DESTINATION, 'screenshots'));
+/** Walk SHIPPED_TREES, creating the output folder and every missing tree along the way. */
+function stageEntry(): void {
+  prepareFolder(OUTPUT);
+  prepareFolder(join(OUTPUT, 'screenshots'));
+  for (const [sourceName, outputName] of SHIPPED_TREES) {
+    copyTree(join(CHECKOUT, sourceName), join(OUTPUT, outputName));
+  }
 }
 
-/** Describe the files just copied and write the dossier beside them. */
-function writeDossier(): void {
-  const dossier = buildDossier(DESTINATION, SCORER_LIMITS);
-  writeFileSync(join(DESTINATION, 'dossier.json'), dossier);
+/** Describe the staged files exactly as the scorer would, and drop the manifest beside them. */
+function describeEntry(): void {
+  const manifest = buildDossier(OUTPUT, BUDGET);
+  writeFileSync(join(OUTPUT, 'dossier.json'), manifest);
 }
 
-assembleSubmission();
-writeDossier();
+stageEntry();
+describeEntry();
