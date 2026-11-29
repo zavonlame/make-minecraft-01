@@ -1,3 +1,4 @@
+// Role: runs a single playthrough — shard pickup and delivery, crumble events, particles, camera and win/lose states.
 // The rules of a run: the isle, the walker, the sunshards it carries and the ones the heart has
 // taken, the crumble's clock, and how a run ends (five shards delivered, or the walker in the void).
 // One step advances the twist's cracks and falls, the body, the dig or place the mouse asked for, and

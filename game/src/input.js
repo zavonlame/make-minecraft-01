@@ -1,3 +1,4 @@
+// Role: translates keyboard and mouse events into movement, digging, building and one-shot menu actions.
 // Keyboard and mouse. Held keys run and jump; the mouse aims at a cell, its left button digs and its
 // right places; 1 to 4 or the wheel pick a block. One-shot presses (start, pause, restart, mute) are
 // queued as bit flags and taken once by the loop.

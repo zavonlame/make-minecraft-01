@@ -1,3 +1,4 @@
+// Role: paints the in-game overlay and the title, pause, victory and defeat cards on the canvas.
 // The overlay: shard pips, the isle's integrity, the clock, the hotbar and its counts, the toast that
 // names what just happened, and the title, paused, won and lost cards.
 import { HOTBAR, BLOCKS, SHARDS_TO_WIN } from './config.js';

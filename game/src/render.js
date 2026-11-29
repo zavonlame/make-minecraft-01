@@ -1,3 +1,4 @@
+// Role: draws the whole scene — sky, clouds, blocks, heart, shards, particles, walker and aim cursor.
 // Drawing: the twilit sky and its cloud banks, the isle's blocks with their grain and worn rims, the
 // Skyheart crystal, hovering sunshards, cracks and falling debris, the walker, and the aim ghost.
 // The HUD and the title, win and lost cards live in hud.js.

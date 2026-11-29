@@ -1,3 +1,4 @@
+// Role: turns game events into short procedural WebAudio cues, from a dig thud to the final win chime.
 // Sound: every noise in the isle synthesised on the fly with WebAudio, so the game ships no audio
 // files and makes no request. The context is opened on the walker's first key or click, as browsers
 // require; M mutes everything.

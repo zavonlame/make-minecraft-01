@@ -1,3 +1,4 @@
+// Role: holds every tunable constant — world shape, block table and palette, walker physics, crumble pacing.
 // Every tuning number of Skyfall Isle in one place: the world, the blocks and their colours, the
 // walker's body, how far it reaches, and how fast the isle's edge gives way. Tiles are the unit of
 // length, seconds the unit of time.

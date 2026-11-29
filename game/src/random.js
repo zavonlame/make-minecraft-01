@@ -1,3 +1,4 @@
+// Role: supplies a seedable pseudo-random generator so each seed rebuilds the same isle and crumble order.
 // A small seeded random number generator (mulberry32): the same seed gives the same isle, the same
 // crumble order and the same staged screenshots.
 

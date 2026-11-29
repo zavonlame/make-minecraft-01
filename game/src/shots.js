@@ -1,3 +1,4 @@
+// Role: stages the deterministic cover, title, mine and bridge frames used for the screenshots.
 // The screenshot scenes behind ?shot=cover|title|mine|bridge. Each one starts a fresh isle from the
 // seed and plays the real rules into position -- blocks are dug and placed through the world's own
 // functions, cracks are real cracks, the HUD and the clock are the run's own -- so the same seed and

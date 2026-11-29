@@ -1,3 +1,4 @@
+// Role: boots the page, selects the game loop or a staged screenshot scene, and wires sound to game events.
 // Boot and the one loop: input is read every frame, the isle advances in fixed 1/60 s steps and the
 // renderer paints what is there. Title, play, paused, won and lost.
 //

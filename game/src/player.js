@@ -1,3 +1,4 @@
+// Role: models the walker's box physics, collision against the block grid, and its digging and building reach.
 // The walker: a box that runs and jumps through the block grid, stopped by solid cells on each axis
 // in turn, plus the reach test for the cell the mouse points at and the overlap test that keeps a
 // block from being placed inside the body.

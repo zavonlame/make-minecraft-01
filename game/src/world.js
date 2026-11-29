@@ -1,3 +1,4 @@
+// Role: builds and edits the block grid, and enforces the support rule that makes unsupported blocks fall.
 // The isle's block grid: generation from a seed (a lens of bloommoss, puffstone and ashbrick over an
 // open sky, with hollow pockets and five buried sunshards), reading and writing cells, digging and
 // placing, and the twist itself: a block only holds while a chain of blocks joins it to the
