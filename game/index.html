@@ -1,16 +1,37 @@
 <!doctype html>
-<!-- Role: provides the page shell — one full-window canvas that loads the game's entry module. -->
+<!-- Role: the page shell — a single full-window canvas that pulls in the game's entry module. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Skyfall Isle: a voxel isle in the sky where blocks hold only while a chain of them reaches the Skyheart. Mine five sunshards and carry them home.">
 <title>Skyfall Isle</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #120a24; }
+  :root {
+    --night-edge: #120a24;
+    --night-core: #221334;
+    --dusk-glow: #4b2a63;
+  }
+
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--night-edge);
+  }
+
   #game {
-    position: fixed; inset: 0; width: 100%; height: 100%; display: block;
-    object-fit: contain; touch-action: none; cursor: crosshair;
-    background: radial-gradient(120% 90% at 70% 40%, #4b2a63 0%, #221334 55%, #120a24 100%);
+    position: fixed;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    touch-action: none;
+    cursor: crosshair;
+    background: radial-gradient(120% 90% at 70% 40%, var(--dusk-glow) 0%, var(--night-core) 55%, var(--night-edge) 100%);
   }
 </style>
 </head>
