@@ -1,43 +1,62 @@
-// Skyfall Isle's hand-in (Node 22, standard library only): the game is this directory's game/
-// folder, plain static files a desktop browser loads offline (game/index.html and its ES modules, no
-// library and no network request), and this program copies game/ and screenshots/ from beside this
-// file to /output and writes /output/dossier.json with the vendored make.fun library: the summary of
-// sources, vendored files, assets and screenshots the judge reads.
+// Role: hands in the entry by copying game/ and screenshots/ to the output folder and writing dossier.json.
 //
-// Skyfall Isle is a side-view voxel sandbox on a floating isle in a twilit sky, with one rule of the
-// genre bent: nothing floats. A block holds only while a chain of blocks joins it to the Skyheart at
-// the isle's middle, so the edge can be picked away a block at a time and whatever it held falls into
-// the sky. Mine the five sunshards and carry them home before the isle wears away beneath you.
+// Skyfall Isle ships as plain static files under game/: one HTML page plus its ES modules, loaded
+// offline with no build step. This script is the only packaging step. It assembles a submission
+// folder (the grader's /output, or MAKEFUN_OUTPUT_DIR when run elsewhere), copies the playable files
+// and the real screenshots into it, then asks the untouched vendored make.fun library to describe
+// the result as dossier.json — the manifest the judge reads and the scorer rebuilds byte for byte.
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
+// Package a run with:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-// ?shot=cover|title|mine|bridge&seed=N stages the screenshot scenes (see shots.json).
+// Play locally with `node serve.ts`; staged screenshot scenes live at
+// ?shot=cover|title|mine|bridge&seed=N (see shots.json).
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+/** The checkout folder that holds this script beside game/ and screenshots/. */
+const REPO_ROOT = dirname(fileURLToPath(import.meta.url));
 
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+/** Where the submission is assembled: the grader's /output, or a local override. */
+const DESTINATION = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-// The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
-// scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
-// files, in all, or a path under game/ over 1000 bytes: game/ counts beside /output's own 1000-entry cap, its
-// screenshots/ and dossier.json). It renders game/ with the same library, from its own copy, and compares the two.
-writeFileSync(
-  join(out, 'dossier.json'),
-  buildDossier(out, {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-    game_path_max_bytes: 1000,
-  }),
-);
+/**
+ * Ceilings that mirror the scorer's own contract. Nothing here trims oversized input: each limit
+ * is a budget the game and its screenshots must stay under, so keep them comfortably inside it.
+ */
+const SCORER_LIMITS = {
+  /** Bytes of source text the dossier may quote. */
+  text_max_bytes: 163840,
+  /** The screenshot gate: how many, and how heavy each one may be. */
+  screenshots: { max: 4, max_bytes: 262144 },
+  /** The game-files gate: entries, total weight, and the longest path in UTF-8 bytes. */
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  game_path_max_bytes: 1000,
+};
+
+/** Create `dest` and copy `source` into it, but only when `source` is actually there. */
+function mirror(source: string, dest: string): boolean {
+  if (!existsSync(source)) return false;
+  cpSync(source, dest, { recursive: true });
+  return true;
+}
+
+/** Build the submission tree: the game itself first, then the screenshots if present. */
+function assembleSubmission(): void {
+  mkdirSync(DESTINATION, { recursive: true });
+  mkdirSync(join(DESTINATION, 'screenshots'), { recursive: true });
+  mirror(join(REPO_ROOT, 'game'), join(DESTINATION, 'game'));
+  mirror(join(REPO_ROOT, 'screenshots'), join(DESTINATION, 'screenshots'));
+}
+
+/** Describe the files just copied and write the dossier beside them. */
+function writeDossier(): void {
+  const dossier = buildDossier(DESTINATION, SCORER_LIMITS);
+  writeFileSync(join(DESTINATION, 'dossier.json'), dossier);
+}
+
+assembleSubmission();
+writeDossier();

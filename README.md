@@ -1,3 +1,4 @@
+<!-- Role: introduces Skyfall Isle, its twist, controls, screenshot scenes and hand-in steps. -->
 # Skyfall Isle
 
 [![make.fun · make-minecraft-01](https://make.fun/badge/make-minecraft-01.svg)](https://make.fun/bounty/make-minecraft-01?utm_source=github&utm_medium=readme&utm_campaign=make-minecraft-01)
