@@ -1,81 +1,104 @@
-// Role: builds and edits the block grid, and enforces the support rule that makes unsupported blocks fall.
-// The isle's block grid: generation from a seed (a lens of bloommoss, puffstone and ashbrick over an
-// open sky, with hollow pockets and five buried sunshards), reading and writing cells, digging and
-// placing, and the twist itself: a block only holds while a chain of blocks joins it to the
-// Skyheart, so the isle's edge can be picked away a block at a time and whatever it held falls away.
+// Role: the isle's block grid — seeded generation, dig/place, and the twist's support rule and crumble clock.
+// A block stands only while a chain of solid blocks links it to the Skyheart. Anything cut loose falls;
+// the isle's rim is nibbled away on a timer, and every shard fed to the heart shakes a few more cells free.
+// Generation is deterministic: the same seed draws the same terrain, from the same random calls in the
+// same order, so seeds and the staged screenshot scenes always rebuild byte-identical isles.
 import { AIR, ASH, BLOOM, BLOCKS, CLOUD, CORE, CRUMBLE, PUFF, SHARD, WORLD } from './config.js';
 
+/** The four orthogonal neighbours, as [dx, dy]. */
+const SIDES = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
 export function createWorld(terrainRandom, crumbleRandom) {
-  const w = WORLD.width;
-  const h = WORLD.height;
-  const cells = new Uint8Array(w * h);
-  const coreCells = [];
-  const corePoint = { x: WORLD.centerX + 0.5, y: WORLD.centerY - 0.5 };
+  const width = WORLD.width;
+  const height = WORLD.height;
+  const cells = new Uint8Array(width * height);
+  const heartCells = [];
+  /** The Skyheart's centre in tile space (the middle of its plus). */
+  const heartPoint = { x: WORLD.centerX + 0.5, y: WORLD.centerY - 0.5 };
   const state = { cracks: [], shards: [], solidCount: 0, initialSolid: 1, crumbleClock: 0 };
 
-  const index = (x, y) => y * w + x;
-  const inside = (x, y) => x >= 0 && y >= 0 && x < w && y < h;
-  const get = (x, y) => (inside(x, y) ? cells[index(x, y)] : AIR);
+  const slot = (x, y) => y * width + x;
+  const inside = (x, y) => x >= 0 && y >= 0 && x < width && y < height;
+  const get = (x, y) => (inside(x, y) ? cells[slot(x, y)] : AIR);
   const set = (x, y, id) => {
-    if (inside(x, y)) cells[index(x, y)] = id;
+    if (inside(x, y)) cells[slot(x, y)] = id;
   };
   const solid = (x, y) => BLOCKS[get(x, y)].solid;
 
-  /** The top solid cell of a column, or the last row when the column is empty. */
+  /** Row of the topmost solid cell in a column, or the floor when the column is all sky. */
   function topAt(x) {
-    for (let y = 0; y < h; y += 1) if (solid(x, y)) return y;
-    return h - 1;
+    for (let y = 0; y < height; y += 1) if (solid(x, y)) return y;
+    return height - 1;
   }
 
-  /** The solid cells beside a cell (the chain the twist needs). */
+  /** Whether a side neighbour of (x, y) is solid. */
   function hasSolidNeighbour(x, y) {
-    return solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1);
+    return SIDES.some(([dx, dy]) => solid(x + dx, y + dy));
   }
 
+  /** Whether a side neighbour of (x, y) is open sky. */
   function hasAirNeighbour(x, y) {
-    return get(x - 1, y) === AIR || get(x + 1, y) === AIR || get(x, y - 1) === AIR || get(x, y + 1) === AIR;
+    return SIDES.some(([dx, dy]) => get(x + dx, y + dy) === AIR);
   }
 
+  /** Total non-air cells, written back into the state. */
   function recount() {
-    let count = 0;
-    for (let i = 0; i < cells.length; i += 1) if (cells[i] !== AIR) count += 1;
-    state.solidCount = count;
-    return count;
+    let tally = 0;
+    for (let i = 0; i < cells.length; i += 1) if (cells[i] !== AIR) tally += 1;
+    state.solidCount = tally;
+    return tally;
   }
 
+  /** Paint the isle's lens: bloommoss on top, puffstone under it, ashbrick beneath, over open sky. */
   function drawLens() {
     const { centerX, centerY, radiusX, radiusY } = WORLD;
     for (let x = centerX - radiusX; x <= centerX + radiusX; x += 1) {
-      const t = (x - centerX) / radiusX;
-      const k = Math.sqrt(Math.max(0, 1 - t * t));
+      const across = (x - centerX) / radiusX;
+      const lift = Math.sqrt(Math.max(0, 1 - across * across));
+      // A little wobble per column keeps the silhouette from looking ruled.
       const wobble = (terrainRandom() - 0.5) * 1.6;
-      const top = Math.round(centerY - k * radiusY * 0.62 + wobble);
-      const bottom = Math.round(centerY + k * radiusY + wobble * 0.6);
+      const top = Math.round(centerY - lift * radiusY * 0.62 + wobble);
+      const bottom = Math.round(centerY + lift * radiusY + wobble * 0.6);
       const span = Math.max(1, bottom - top);
       const ashFrom = top + Math.max(4, Math.round(span * 0.55));
+
       for (let y = top; y <= bottom; y += 1) {
         let id = PUFF;
         if (y === top) id = BLOOM;
         else if (y >= ashFrom) id = ASH;
-        // A pale crust over a dark base, with the odd seam of the other stone through it.
-        if (id === ASH && terrainRandom() < 0.14) id = PUFF;
-        else if (id === PUFF && y > top + 2 && terrainRandom() < 0.06) id = ASH;
+
+        // Seams of the other stone break up the strata a little.
+        if (id === ASH) {
+          if (terrainRandom() < 0.14) id = PUFF;
+        } else if (id === PUFF && y > top + 2) {
+          if (terrainRandom() < 0.06) id = ASH;
+        }
         set(x, y, id);
       }
     }
   }
 
-  function carveBlob(cx, cy, rx, ryy) {
-    for (let y = Math.floor(cy - ryy); y <= Math.ceil(cy + ryy); y += 1) {
-      for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x += 1) {
-        const dx = (x - cx) / Math.max(0.5, rx);
-        const dy = (y - cy) / Math.max(0.5, ryy);
-        if (dx * dx + dy * dy <= 1 && get(x, y) !== CORE) set(x, y, AIR);
+  /** Hollow out an ellipse, leaving the heart itself alone. */
+  function carveBlob(cx, cy, radiusA, radiusB) {
+    const top = Math.floor(cy - radiusB);
+    const bottom = Math.ceil(cy + radiusB);
+    const left = Math.floor(cx - radiusA);
+    const right = Math.ceil(cx + radiusA);
+    for (let y = top; y <= bottom; y += 1) {
+      for (let x = left; x <= right; x += 1) {
+        const u = (x - cx) / Math.max(0.5, radiusA);
+        const v = (y - cy) / Math.max(0.5, radiusB);
+        if (u * u + v * v <= 1 && get(x, y) !== CORE) set(x, y, AIR);
       }
     }
   }
 
-  /** Put a sunshard in the nearest solid cell to (x, y). */
+  /** Set a sunshard in the closest solid cell to (x, y), searching outward in rings. */
   function placeShard(x, y) {
     for (let ring = 0; ring < 6; ring += 1) {
       for (let dy = -ring; dy <= ring; dy += 1) {
@@ -91,53 +114,59 @@ export function createWorld(terrainRandom, crumbleRandom) {
     }
   }
 
-  /** The outermost solid cell of row `row`, scanning in from the side `dir` (-1 left, 1 right). */
+  /** The outer solid cell of `row` when scanning in from side `dir` (-1 left, 1 right). */
   function edgeAt(row, dir) {
-    let x = dir < 0 ? 0 : w - 1;
-    while (x >= 0 && x < w && get(x, row) === AIR) x -= dir;
+    let x = dir < 0 ? 0 : width - 1;
+    while (x >= 0 && x < width && get(x, row) === AIR) x -= dir;
     return x;
   }
 
   /**
-   * The isle already gave way in two places: a sunshard left hanging over open sky, the blocks that
-   * held it gone, and a notch bitten out of the rim beneath. The only way out is to build one.
+   * The isle already lost two pieces: here a shard is left hanging where the rock around it went, and the
+   * rim beneath it is bitten away. Only a built catwalk can reach it.
    */
   function hangShard(row, dir) {
     const edge = edgeAt(row, dir);
-    if (edge <= 0 || edge >= w - 1) return;
+    if (edge <= 0 || edge >= width - 1) return;
+
+    // Clear the two columns just outboard of the rim, three rows down: the break that stranded the shard.
     for (let out = 1; out <= 2; out += 1) {
       for (let down = 1; down <= 3; down += 1) {
         const x = edge - dir * out;
         if (get(x, row + down) !== CORE) set(x, row + down, AIR);
       }
     }
-    const sx = edge + dir * 7;
-    if (!inside(sx, row)) return;
-    set(sx, row, SHARD);
-    state.shards.push({ x: sx, y: row });
+
+    const shardX = edge + dir * 7;
+    if (!inside(shardX, row)) return;
+    set(shardX, row, SHARD);
+    state.shards.push({ x: shardX, y: row });
   }
 
-  /** Dig a pocket open to the sky above the heart, so the Skyheart can be seen and fed. */
-  function openHeartWell(top) {
+  /** Clear a narrow well from the surface down to the heart, so the heart is visible and reachable. */
+  function openHeartWell(surfaceRow) {
     const cx = WORLD.centerX;
+    const floor = Math.round(WORLD.centerY) - 3;
     for (let x = cx - 1; x <= cx + 1; x += 1) {
-      for (let y = top; y <= Math.round(WORLD.centerY) - 3; y += 1) set(x, y, AIR);
+      for (let y = surfaceRow; y <= floor; y += 1) set(x, y, AIR);
     }
   }
 
   function generate() {
-    const { centerX, centerY, radiusX, radiusY } = WORLD;
+    const { centerX, centerY } = WORLD;
     cells.fill(AIR);
-    coreCells.length = 0;
+    heartCells.length = 0;
     state.shards.length = 0;
     state.cracks.length = 0;
     state.crumbleClock = 0;
 
     drawLens();
 
-    // Hollow pockets in the underside, and the little cloudglass seams the walker mines for light.
+    // Two hollow pockets in the underside.
     carveBlob(centerX - 12, centerY + 4, 2.4, 1.6);
     carveBlob(centerX + 11, centerY + 5, 2.8, 1.8);
+
+    // Cloudglass seams the walker can mine for light.
     for (let seam = 0; seam < 4; seam += 1) {
       const sx = centerX + Math.round((terrainRandom() - 0.5) * 26);
       const sy = centerY + 1 + Math.round(terrainRandom() * 4);
@@ -147,70 +176,71 @@ export function createWorld(terrainRandom, crumbleRandom) {
       }
     }
 
-    // The five sunshards: two left hanging where the isle broke away, three buried in its stone.
+    // Five sunshards: two hanging over the void, three buried in the stone.
     hangShard(Math.round(centerY + 2), -1);
     hangShard(Math.round(centerY - 1), 1);
     placeShard(centerX - 9, centerY + 5);
     placeShard(centerX + 8, centerY + 6);
     placeShard(centerX - 1, centerY + 8);
 
-    // The Skyheart: five cells in a plus, held open to the sky by a narrow well.
+    // The Skyheart is a plus of five cells, held open to the sky by the well above it.
     const heartRow = Math.round(centerY) - 1;
     for (let dy = -1; dy <= 1; dy += 1) {
       for (let dx = -1; dx <= 1; dx += 1) {
         if (Math.abs(dx) + Math.abs(dy) > 1) continue;
         set(centerX + dx, heartRow + dy, CORE);
-        coreCells.push([centerX + dx, heartRow + dy]);
+        heartCells.push([centerX + dx, heartRow + dy]);
       }
     }
     openHeartWell(topAt(centerX));
 
-    // Generation must obey the twist too: anything it left hanging is dropped before the first frame.
+    // The twist applies to generation too: nothing left hanging survives the first frame.
     dropOrphans();
     state.initialSolid = Math.max(1, recount());
   }
 
   /**
-   * Walk the chain from the Skyheart: everything solid it cannot reach has nothing holding it, so it
-   * falls out of the world. Sunshards hang where they are, the one thing the sky keeps. Returns the
-   * cells that fell.
+   * Flood from the Skyheart (and from every sunshard, which the sky alone holds). Any solid cell the flood
+   * never reaches has no chain to the heart, so it is cleared and reported as fallen.
    */
   function dropOrphans() {
-    const seen = new Uint8Array(w * h);
+    const reached = new Uint8Array(width * height);
     const stack = [];
-    for (const [x, y] of coreCells) {
-      const i = index(x, y);
-      seen[i] = 1;
-      stack.push(i);
+
+    for (const [x, y] of heartCells) {
+      reached[slot(x, y)] = 1;
+      stack.push(slot(x, y));
     }
-    for (const shard of state.shards) seen[index(shard.x, shard.y)] = 1;
+    for (const shard of state.shards) reached[slot(shard.x, shard.y)] = 1;
+
     while (stack.length) {
-      const i = stack.pop();
-      const x = i % w;
-      const y = (i - x) / w;
-      for (let d = 0; d < 4; d += 1) {
-        const nx = x + (d === 0 ? 1 : d === 1 ? -1 : 0);
-        const ny = y + (d === 2 ? 1 : d === 3 ? -1 : 0);
+      const cell = stack.pop();
+      const x = cell % width;
+      const y = (cell - x) / width;
+      for (const [dx, dy] of SIDES) {
+        const nx = x + dx;
+        const ny = y + dy;
         if (!inside(nx, ny)) continue;
-        const j = index(nx, ny);
-        if (seen[j] || cells[j] === AIR || cells[j] === SHARD) continue;
-        seen[j] = 1;
-        stack.push(j);
+        const next = slot(nx, ny);
+        if (reached[next] || cells[next] === AIR || cells[next] === SHARD) continue;
+        reached[next] = 1;
+        stack.push(next);
       }
     }
+
     const fallen = [];
     for (let i = 0; i < cells.length; i += 1) {
       const id = cells[i];
-      if (id === AIR || seen[i] || id === SHARD) continue;
-      const x = i % w;
-      fallen.push({ x, y: (i - x) / w, id });
+      if (id === AIR || reached[i] || id === SHARD) continue;
+      const x = i % width;
+      fallen.push({ x, y: (i - x) / width, id });
       cells[i] = AIR;
     }
     state.solidCount -= fallen.length;
     return fallen;
   }
 
-  /** Dig a block; the core never yields. Returns the id dug and whatever that let go. */
+  /** Remove one block. The heart never yields. Returns what was dug and whatever that freed. */
   function dig(x, y) {
     const id = get(x, y);
     if (id === AIR || id === CORE) return { ok: false, id };
@@ -220,7 +250,7 @@ export function createWorld(terrainRandom, crumbleRandom) {
     return { ok: true, id, fallen: dropOrphans() };
   }
 
-  /** Place a block; it needs a solid neighbour or it has nothing to hold it, so it drops. */
+  /** Add one block. It must touch something solid, or it has nothing to hold it and the build is refused. */
   function place(x, y, id) {
     if (get(x, y) !== AIR) return 'taken';
     if (!hasSolidNeighbour(x, y)) return 'unsupported';
@@ -229,17 +259,17 @@ export function createWorld(terrainRandom, crumbleRandom) {
     return 'ok';
   }
 
-  /** Cells the crumble may take: solid, rimmed by sky, and clear of the heart's own ground. */
+  /** Every cell the crumble is allowed to take: solid, sky-touched, and away from the heart. */
   function crumbleCandidates() {
     const out = [];
-    const min = CRUMBLE.minRadius * CRUMBLE.minRadius;
-    for (let y = 0; y < h; y += 1) {
-      for (let x = 0; x < w; x += 1) {
-        const id = cells[index(x, y)];
+    const keepClear = CRUMBLE.minRadius * CRUMBLE.minRadius;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const id = cells[slot(x, y)];
         if (id === AIR || id === CORE || id === SHARD) continue;
-        const dx = x + 0.5 - corePoint.x;
-        const dy = y + 0.5 - corePoint.y;
-        if (dx * dx + dy * dy < min) continue;
+        const dx = x + 0.5 - heartPoint.x;
+        const dy = y + 0.5 - heartPoint.y;
+        if (dx * dx + dy * dy < keepClear) continue;
         if (!hasAirNeighbour(x, y)) continue;
         out.push({ x, y });
       }
@@ -247,25 +277,26 @@ export function createWorld(terrainRandom, crumbleRandom) {
     return out;
   }
 
-  /** Pick the outermost of a few rim cells, so the edge wears away rather than the middle. */
+  /** Sample a handful of legal cells and keep the one farthest from the heart, so the rim wears first. */
   function pickCrack() {
     const candidates = crumbleCandidates();
     if (!candidates.length) return null;
-    let best = null;
-    let bestScore = -1;
-    for (let i = 0; i < 4 && candidates.length; i += 1) {
+    let outermost = null;
+    let bestReach = -1;
+    for (let i = 0; i < 4; i += 1) {
       const pick = candidates[Math.floor(crumbleRandom() * candidates.length)];
-      const dx = pick.x + 0.5 - corePoint.x;
-      const dy = pick.y + 0.5 - corePoint.y;
-      const score = dx * dx + dy * dy;
-      if (score > bestScore) {
-        bestScore = score;
-        best = pick;
+      const dx = pick.x + 0.5 - heartPoint.x;
+      const dy = pick.y + 0.5 - heartPoint.y;
+      const reach = dx * dx + dy * dy;
+      if (reach > bestReach) {
+        bestReach = reach;
+        outermost = pick;
       }
     }
-    return best;
+    return outermost;
   }
 
+  /** Actually remove a chosen cell, recording it for the caller's effects. */
   function take(pick, events) {
     const id = get(pick.x, pick.y);
     if (id === AIR || id === CORE || id === SHARD) return;
@@ -275,12 +306,13 @@ export function createWorld(terrainRandom, crumbleRandom) {
   }
 
   /**
-   * One step of the twist's clock: warnings crack, then the cell gives way and its severed part
-   * falls. `interval` is the seconds between one block giving way and the next.
+   * Advance the crumble clock by dt. Overdue cracks break, then a new crack starts if the interval has
+   * elapsed and nothing is already cracking. `interval` is the seconds between one block going and the next.
    */
   function crumbleTick(dt, interval) {
     const events = { cracked: [], removed: [], fallen: [] };
     state.crumbleClock += dt;
+
     for (let i = state.cracks.length - 1; i >= 0; i -= 1) {
       const crack = state.cracks[i];
       crack.t -= dt;
@@ -289,6 +321,7 @@ export function createWorld(terrainRandom, crumbleRandom) {
       take(crack, events);
     }
     if (events.removed.length) events.fallen.push(...dropOrphans());
+
     if (!state.cracks.length && state.crumbleClock >= interval) {
       state.crumbleClock = 0;
       const pick = pickCrack();
@@ -300,7 +333,7 @@ export function createWorld(terrainRandom, crumbleRandom) {
     return events;
   }
 
-  /** Shake `count` rim cells loose at once: what a shard arriving at the heart does to the isle. */
+  /** Feed a shard to the heart: tear `count` rim cells free at once and drop whatever they held. */
   function crush(count) {
     const events = { cracked: [], removed: [], fallen: [] };
     for (let i = 0; i < count; i += 1) {
@@ -311,14 +344,15 @@ export function createWorld(terrainRandom, crumbleRandom) {
     return events;
   }
 
-  /** The share of the isle still standing, 0 to 1. */
+  /** Fraction of the original isle still standing, clamped to 0..1. */
   const integrity = () => Math.max(0, Math.min(1, state.solidCount / state.initialSolid));
 
   generate();
+
   return {
     state,
-    corePoint,
-    coreCells,
+    corePoint: heartPoint,
+    coreCells: heartCells,
     get,
     set,
     solid,
@@ -332,7 +366,7 @@ export function createWorld(terrainRandom, crumbleRandom) {
     generate,
     crumbleCandidates,
     integrity,
-    width: w,
-    height: h,
+    width,
+    height,
   };
 }

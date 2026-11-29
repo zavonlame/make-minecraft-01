@@ -1,13 +1,23 @@
-// Role: models the walker's box physics, collision against the block grid, and its digging and building reach.
-// The walker: a box that runs and jumps through the block grid, stopped by solid cells on each axis
-// in turn, plus the reach test for the cell the mouse points at and the overlap test that keeps a
-// block from being placed inside the body.
+// Role: the walker's box body — swept collision against the grid, and the reach and overlap tests the mouse needs.
+// Movement is resolved one axis at a time: try the horizontal step, then the vertical one, stopping at the
+// first solid cell. The body knows nothing about the camera or the HUD; it only reads the world's solidity.
 import { PLAYER } from './config.js';
 
-export function createPlayer(world) {
-  const body = { x: 0, y: 0, vx: 0, vy: 0, onGround: false, facing: 1, walk: 0 };
+/** Hard ceiling on downward speed, in tiles per second (also the gravity constant's own scale). */
+const TERMINAL = 34;
 
-  /** Stand on the surface of column `x`, at the top of whatever is solid there. */
+export function createPlayer(world) {
+  const body = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    onGround: false,
+    facing: 1,
+    walk: 0,
+  };
+
+  /** Place the body centred over column `x`, feet on that column's highest solid cell. */
   function spawn(x) {
     body.x = x + 0.5 - PLAYER.width / 2;
     body.y = world.topAt(x) - PLAYER.height - 0.01;
@@ -17,53 +27,78 @@ export function createPlayer(world) {
     body.walk = 0;
   }
 
-  function blocked(x, y) {
-    const x0 = Math.floor(x);
-    const x1 = Math.floor(x + PLAYER.width - 1e-4);
-    const y0 = Math.floor(y);
-    const y1 = Math.floor(y + PLAYER.height - 1e-4);
-    for (let cy = y0; cy <= y1; cy += 1) for (let cx = x0; cx <= x1; cx += 1) if (world.solid(cx, cy)) return true;
+  /** Whether any cell the body would occupy at (x, y) is solid. */
+  function hitsGrid(x, y) {
+    const firstX = Math.floor(x);
+    const lastX = Math.floor(x + PLAYER.width - 1e-4);
+    const firstY = Math.floor(y);
+    const lastY = Math.floor(y + PLAYER.height - 1e-4);
+    for (let cy = firstY; cy <= lastY; cy += 1) {
+      for (let cx = firstX; cx <= lastX; cx += 1) {
+        if (world.solid(cx, cy)) return true;
+      }
+    }
     return false;
   }
 
-  /** Advance one step with `move` (-1, 0, 1) and `jump`; sets body.onGround and body.walk. */
+  /** Try the horizontal step; a blocked move loses the momentum instead of the position. */
+  function sweepX(dt) {
+    const next = body.x + body.vx * dt;
+    if (!hitsGrid(next, body.y)) body.x = next;
+    else body.vx = 0;
+  }
+
+  /** Try the vertical step, snapping the feet or the head to the cell that stopped it. */
+  function sweepY(dt) {
+    const next = body.y + body.vy * dt;
+    body.onGround = false;
+    if (!hitsGrid(body.x, next)) {
+      body.y = next;
+      return;
+    }
+    if (body.vy > 0) {
+      // Landing: put the feet exactly on top of the cell below.
+      body.y = Math.floor(next + PLAYER.height) - PLAYER.height - 0.001;
+      body.onGround = true;
+    } else {
+      // Bumping a ceiling: put the head just under it.
+      body.y = Math.ceil(next);
+    }
+    body.vy = 0;
+  }
+
+  /** One fixed step. `move` is -1, 0 or 1; `jump` asks for a jump (only honoured on the ground). */
   function update(dt, move, jump) {
     body.vx = move * PLAYER.speed;
     if (move !== 0) body.facing = move < 0 ? -1 : 1;
+
     if (jump && body.onGround) body.vy = -PLAYER.jump;
-    body.vy = Math.min(body.vy + PLAYER.gravity * dt, 34);
+    body.vy = Math.min(body.vy + PLAYER.gravity * dt, TERMINAL);
 
-    const nx = body.x + body.vx * dt;
-    if (!blocked(nx, body.y)) body.x = nx;
-    else body.vx = 0;
+    sweepX(dt);
+    sweepY(dt);
 
-    const ny = body.y + body.vy * dt;
-    body.onGround = false;
-    if (!blocked(body.x, ny)) body.y = ny;
-    else {
-      if (body.vy > 0) {
-        body.y = Math.floor(ny + PLAYER.height) - PLAYER.height - 0.001;
-        body.onGround = true;
-      } else {
-        body.y = Math.ceil(ny);
-      }
-      body.vy = 0;
-    }
-    if (blocked(body.x, body.y)) body.y -= 1; // a block gave way under the feet: slip out of the gap
+    // A block can vanish under the feet between steps; step up one cell to leave the gap.
+    if (hitsGrid(body.x, body.y)) body.y -= 1;
 
     body.walk = body.onGround && move !== 0 ? body.walk + dt * 9 : 0;
   }
 
-  /** Whether a cell is within reach of the walker's middle. */
+  /** Whether (cx, cy) is within reach of the body's midpoint. */
   function reaches(cx, cy) {
-    const mx = body.x + PLAYER.width / 2;
-    const my = body.y + PLAYER.height / 2;
-    return Math.hypot(cx + 0.5 - mx, cy + 0.5 - my) <= PLAYER.reach;
+    const midX = body.x + PLAYER.width / 2;
+    const midY = body.y + PLAYER.height / 2;
+    return Math.hypot(cx + 0.5 - midX, cy + 0.5 - midY) <= PLAYER.reach;
   }
 
-  /** Whether a cell overlaps the body (no placing a block inside yourself). */
+  /** Whether the body would share any space with cell (cx, cy) — no building inside yourself. */
   function overlaps(cx, cy) {
-    return cx + 1 > body.x && cx < body.x + PLAYER.width && cy + 1 > body.y && cy < body.y + PLAYER.height;
+    return (
+      cx + 1 > body.x &&
+      cx < body.x + PLAYER.width &&
+      cy + 1 > body.y &&
+      cy < body.y + PLAYER.height
+    );
   }
 
   return { body, spawn, update, reaches, overlaps };

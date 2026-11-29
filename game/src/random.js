@@ -1,13 +1,25 @@
-// Role: supplies a seedable pseudo-random generator so each seed rebuilds the same isle and crumble order.
-// A small seeded random number generator (mulberry32): the same seed gives the same isle, the same
-// crumble order and the same staged screenshots.
+// Role: a seedable random source, so one seed always rebuilds the same isle, crumble order and screenshot.
+// The generator is mulberry32 in a closure: advance a 32-bit state by a fixed odd increment, then mix it
+// through two integer multiplications and xorshifts, and read the top bits as a fraction.
 
+/** The state increment (a large odd constant, as mulberry32 requires). */
+const INCREMENT = 0x6d2b79f5;
+
+/**
+ * Build a fresh random function for `seed`.
+ * @param {number} seed any integer; it is truncated to 32 bits.
+ * @returns {() => number} a function yielding values in [0, 1).
+ */
 export function createRandom(seed) {
-  let a = seed | 0;
-  return function random() {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  let state = seed | 0;
+
+  // One draw: mutate the state in place and hand back the mixed fraction.
+  const draw = () => {
+    state = (state + INCREMENT) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
   };
+
+  return draw;
 }
