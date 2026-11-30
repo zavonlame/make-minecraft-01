@@ -1,18 +1,24 @@
-[
+{
+  "scenes": [
     {
-        "query": "?shot=cover&seed=7",
-        "name": "1-cover.jpg"
+      "file": "1-cover.jpg",
+      "query": "?shot=cover&seed=7",
+      "description": "The isle with the heart lit, serving as the cover image"
     },
     {
-        "query": "?shot=title&seed=7",
-        "name": "2-title.jpg"
+      "file": "2-title.jpg",
+      "query": "?shot=title&seed=7",
+      "description": "The title screen showing the game's goal and keyboard legend"
     },
     {
-        "query": "?shot=mine&seed=7",
-        "name": "3-mine.jpg"
+      "file": "3-mine.jpg",
+      "query": "?shot=mine&seed=7",
+      "description": "A hand-dug shaft with a buried shard visible in the rock"
     },
     {
-        "query": "?shot=bridge&seed=7",
-        "name": "4-bridge.jpg"
+      "file": "4-bridge.jpg",
+      "query": "?shot=bridge&seed=7",
+      "description": "A catwalk out to a shard hanging over the void"
     }
-]
+  ]
+}
