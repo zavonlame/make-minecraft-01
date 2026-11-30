@@ -2,20 +2,34 @@
 // Each scene builds a fresh isle from the seed and then plays the real rules into position: blocks are dug
 // and placed through the world's own functions, cracks are real crack entries, and the stats are the run's
 // own counters. The same seed and name therefore always reproduce the same frame.
-import { AIR, ASH, CLOUD, PUFF, TILE, VIEW, WORLD } from './config.js';
+//
+// Module boundary: scenes are staged against a `createGame` instance only — no canvas, no audio, no DOM —
+// so the same code that paints a screenshot could stage one in a test.
+//
+// Pass 2b gives the staging helpers names that say what they change: `digCells` removes cells through the
+// real rule, `buildCells` raises them through the real placement check, `outermostSolidColumn` finds a rim
+// column, and `clampCameraToWorld` keeps a hand-panned frame inside the grid.
+import { AIR, ASH, CLOUD, PLAYER, PUFF, TILE, VIEW, WORLD } from './config.js';
 import { MODE_PLAY, MODE_TITLE } from './game.js';
 
-/** Stand the walker directly on top of cell (x, y). */
-function standAtop(game, x, y) {
-  game.player.body.x = x + 0.5 - 0.36;
-  game.player.body.y = y - 1.6 - 0.01;
+/**
+ * Every scene name `?shot=` accepts, in the order shots.json lists them. The page validates against this
+ * list, so a typo in a URL is reported instead of silently producing the cover.
+ * @type {readonly string[]}
+ */
+export const SHOT_SCENES = ['cover', 'title', 'mine', 'bridge'];
+
+/** Stand the walker directly on top of cell (x, y), using the body's own dimensions. */
+function standOnTop(game, x, y) {
+  game.player.body.x = x + 0.5 - PLAYER.width / 2;
+  game.player.body.y = y - PLAYER.height - 0.01;
   game.player.body.vx = 0;
   game.player.body.vy = 0;
   game.player.body.onGround = true;
 }
 
 /** Build cells through the real placement rule, counting the ones that succeed. */
-function raise(game, cells, id) {
+function buildCells(game, cells, id) {
   for (const [x, y] of cells) {
     if (game.world.get(x, y) !== AIR) continue;
     if (game.world.place(x, y, id) === 'ok') game.run.placed += 1;
@@ -23,7 +37,7 @@ function raise(game, cells, id) {
 }
 
 /** Dig cells through the real dig rule, throwing the chips the eye expects. */
-function excavate(game, cells) {
+function digCells(game, cells) {
   for (const [x, y] of cells) {
     const result = game.world.dig(x, y);
     if (!result.ok) continue;
@@ -33,14 +47,14 @@ function excavate(game, cells) {
 }
 
 /** The first solid cell of `row` walking inward from side `dir`. */
-function outerEdge(game, row, dir) {
+function outermostSolidColumn(game, row, dir) {
   let x = dir < 0 ? 0 : WORLD.width - 1;
   while (x > 0 && x < WORLD.width - 1 && game.world.get(x, row) === AIR) x -= dir;
   return x;
 }
 
 /** Clamp a hand-panned camera back inside the world's pixel bounds. */
-function keepCameraInside(game) {
+function clampCameraToWorld(game) {
   const maxX = game.world.width * TILE - VIEW.width;
   const maxY = game.world.height * TILE - VIEW.height;
   game.camera.x = Math.max(0, Math.min(maxX, game.camera.x));
@@ -55,20 +69,20 @@ function coverScene(game) {
   game.run.mode = MODE_PLAY;
 
   // A small excavation and rebuild just right of the heart, so the frame shows the twist being played.
-  excavate(game, [
+  digCells(game, [
     [WORLD.centerX + 5, game.world.topAt(WORLD.centerX + 5)],
     [WORLD.centerX + 5, game.world.topAt(WORLD.centerX + 5) + 1],
     [WORLD.centerX + 6, game.world.topAt(WORLD.centerX + 6)],
   ]);
-  raise(game, [[WORLD.centerX + 5, game.world.topAt(WORLD.centerX + 5) + 2]], ASH);
-  raise(game, [[WORLD.centerX + 6, game.world.topAt(WORLD.centerX + 6) + 1]], CLOUD);
+  buildCells(game, [[WORLD.centerX + 5, game.world.topAt(WORLD.centerX + 5) + 2]], ASH);
+  buildCells(game, [[WORLD.centerX + 6, game.world.topAt(WORLD.centerX + 6) + 1]], CLOUD);
 
   // A real crack on the right rim, with debris already falling.
-  const rim = outerEdge(game, WORLD.centerY + 2, 1);
+  const rim = outermostSolidColumn(game, WORLD.centerY + 2, 1);
   game.world.state.cracks.push({ x: rim, y: WORLD.centerY + 2, t: 1.2 });
   for (let i = 0; i < 3; i += 1) game.debris(rim + 2 + i, WORLD.centerY + 9 + i, i % 2 ? ASH : PUFF);
 
-  standAtop(game, WORLD.centerX - 6, game.world.topAt(WORLD.centerX - 6));
+  standOnTop(game, WORLD.centerX - 6, game.world.topAt(WORLD.centerX - 6));
   game.player.body.facing = 1;
   game.run.delivered = 2;
   game.run.carried = 1;
@@ -76,12 +90,13 @@ function coverScene(game) {
   game.run.dug = 34;
   game.run.placed = 19;
   game.run.fallen = 12;
+  game.run.streak = 2;
   game.say('Two shards fed — three still out there', 4);
 
   game.follow(1);
   game.camera.x = game.world.corePoint.x * TILE - 380;
   game.camera.y = WORLD.centerY * TILE - VIEW.height * 0.5;
-  keepCameraInside(game);
+  clampCameraToWorld(game);
 
   return {
     best: 214,
@@ -100,7 +115,7 @@ function titleScene(game) {
   const surface = game.world.topAt(WORLD.centerX - 6);
   game.camera.x = WORLD.centerX * TILE - VIEW.width / 2;
   game.camera.y = Math.max(0, surface * TILE - 540);
-  keepCameraInside(game);
+  clampCameraToWorld(game);
 
   for (let i = 0; i < 3; i += 1) {
     const x = WORLD.centerX - 14 + i * 12;
@@ -130,21 +145,23 @@ function mineScene(game) {
     [1, 1],
     [0, 1],
   ];
-  excavate(game, chamber.map(([dx, dy]) => [x + dx, y + dy]));
+  digCells(game, chamber.map(([dx, dy]) => [x + dx, y + dy]));
 
   // ...and a two-wide shaft back up to the sky.
   const surface = game.world.topAt(x - 1);
-  for (let yy = y - 1; yy > surface - 1; yy -= 1) excavate(game, [[x - 1, yy], [x - 2, yy]]);
+  for (let yy = y - 1; yy > surface - 1; yy -= 1) digCells(game, [[x - 1, yy], [x - 2, yy]]);
 
   // Ashbrick steps out of the shaft, and a cloudglass lamp on the chamber wall.
-  raise(game, [[x - 1, y + 1], [x - 2, y + 1]], ASH);
-  raise(game, [[x + 1, y - 1]], CLOUD);
+  buildCells(game, [[x - 1, y + 1], [x - 2, y + 1]], ASH);
+  buildCells(game, [[x + 1, y - 1]], CLOUD);
 
-  // The twist reaches down here too.
+  // The twist reaches down here too, and a held dig is caught mid-charge on the shard's floor.
   game.world.state.cracks.push({ x: x - 2, y: y - 1, t: 1.1 });
   game.debris(x + 2, y + 6, ASH);
+  game.run.charge = 0.68;
+  game.run.chargeCell = { x, y: y + 1 };
 
-  standAtop(game, x - 1, y + 1);
+  standOnTop(game, x - 1, y + 1);
   game.player.body.facing = 1;
   game.run.time = 74;
   game.run.dug = 41;
@@ -154,7 +171,7 @@ function mineScene(game) {
 
   game.follow(1);
   game.camera.y -= 40;
-  keepCameraInside(game);
+  clampCameraToWorld(game);
 
   return {
     best: 214,
@@ -171,11 +188,11 @@ function bridgeScene(game) {
   const row = shard.y;
   // The walkway stops one cell short of the shard, so the player still has to reach for it.
   for (let out = 1; out <= 6; out += 1) {
-    raise(game, [[shard.x - out, row + 1]], out % 2 ? ASH : PUFF);
+    buildCells(game, [[shard.x - out, row + 1]], out % 2 ? ASH : PUFF);
   }
 
   // Cracks on the catwalk and the rim, with blocks already lost to the sky.
-  const rim = outerEdge(game, row + 2, 1);
+  const rim = outermostSolidColumn(game, row + 2, 1);
   game.world.state.cracks.push(
     { x: shard.x - 1, y: row + 1, t: 1.25 },
     { x: shard.x - 4, y: row + 1, t: 0.75 },
@@ -185,7 +202,7 @@ function bridgeScene(game) {
   game.debris(shard.x + 4, row + 8, ASH);
   game.debris(rim, row + 5, PUFF);
 
-  standAtop(game, shard.x - 1, row + 1);
+  standOnTop(game, shard.x - 1, row + 1);
   game.player.body.facing = 1;
   game.run.delivered = 1;
   game.run.carried = 1;
@@ -198,7 +215,7 @@ function bridgeScene(game) {
   game.follow(1);
   // Pan the heart into the left of the frame, leaving the catwalk and the void on the right.
   game.camera.x = game.world.corePoint.x * TILE - 430;
-  keepCameraInside(game);
+  clampCameraToWorld(game);
 
   return {
     best: 214,
@@ -209,6 +226,9 @@ function bridgeScene(game) {
 /**
  * Stage the named scene on `game`, returning the best time to display and where the cursor points.
  * An unknown name falls back to the cover.
+ * @param {string} name one of `cover`, `title`, `mine`, `bridge`.
+ * @param {object} game a game from `createGame`; the scene resets it.
+ * @returns {{best: number, mouse: {x: number, y: number}}} the overlay values for this frame.
  */
 export function stageShot(name, game) {
   switch (name) {
