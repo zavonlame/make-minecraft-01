@@ -5,8 +5,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="Skyfall Isle: a voxel isle in the sky where blocks hold only while a chain of them reaches the Skyheart. Mine five sunshards and carry them home.">
-<title>Skyfall Isle</title>
+<meta name="description" content="Skyfall Isle: a voxel sandbox on a floating isle where every block must chain back to the Skyheart. Mine five sunshards, carry them home, and keep the isle from falling away beneath you.">
+<meta name="theme-color" content="#120a24">
+<!-- The tab icon: a small amber crystal, drawn inline so the entry still ships no extra files or requests. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 28 14 16 30 4 14Z' fill='%23ffc15e'/%3E%3Cpath d='M16 2 20 14 16 30 12 14Z' fill='%23fff1c6'/%3E%3Cpath d='M4 14h24' stroke='%23a9661c' stroke-width='1.4'/%3E%3C/svg%3E">
+<!-- The entry module is the only script; fetching it early shortens the blank frame before the isle. -->
+<link rel="preload" href="./src/main.js" as="script">
+<title>Skyfall Isle — a voxel isle in the sky</title>
 <style>
   :root {
     --night-edge: #120a24;
@@ -33,10 +38,206 @@
     cursor: crosshair;
     background: radial-gradient(120% 90% at 70% 40%, var(--dusk-glow) 0%, var(--night-core) 55%, var(--night-edge) 100%);
   }
+
+  /* The how-to-play panel: shown over the title screen only, hidden again the moment a run starts. */
+  #howto {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    width: min(760px, calc(100vw - 32px));
+    box-sizing: border-box;
+    padding: 14px 20px;
+    border: 1px solid rgba(255, 214, 166, 0.28);
+    border-radius: 14px;
+    background: rgba(14, 9, 28, 0.74);
+    color: #fff2dc;
+    font: 13px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    pointer-events: none;
+    backdrop-filter: blur(3px);
+  }
+
+  #howto[hidden] {
+    display: none;
+  }
+
+  #howto h2 {
+    margin: 0 0 6px;
+    font-size: 12px;
+    letter-spacing: 2.5px;
+    color: #ffd8a8;
+  }
+
+  /* The goal, stated once in one line, above the longer how-to steps, marked by a small amber crystal. */
+  #howto .goal {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #ffe3a8;
+  }
+
+  #howto .goal::before {
+    content: "";
+    flex: none;
+    width: 9px;
+    height: 9px;
+    background: #ffd05e;
+    box-shadow: 0 0 8px rgba(255, 208, 94, 0.7);
+    transform: rotate(45deg);
+  }
+
+  #howto ol {
+    margin: 0 0 8px;
+    padding-left: 20px;
+  }
+
+  #howto li + li {
+    margin-top: 2px;
+  }
+
+  #howto .keys {
+    margin: 0;
+    color: rgba(255, 240, 214, 0.7);
+    font-size: 12px;
+  }
+
+  /* A compact keyboard legend, shown only with the title screen's how-to panel. */
+  #howto .shortcuts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px 6px;
+    margin: 8px 0 0;
+    padding-top: 7px;
+    border-top: 1px solid rgba(255, 214, 166, 0.16);
+    font-size: 11px;
+    color: rgba(255, 240, 214, 0.6);
+  }
+
+  #howto kbd {
+    display: inline-block;
+    min-width: 17px;
+    padding: 1px 5px;
+    border: 1px solid rgba(255, 214, 166, 0.3);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: rgba(255, 226, 186, 0.07);
+    color: #ffe3af;
+    font: 600 11px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    text-align: center;
+  }
+
+  /* The boot message: a still, quiet frame until the first painted isle hides it. */
+  #loading {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    place-content: center;
+    gap: 12px;
+    background: radial-gradient(120% 90% at 70% 40%, #3a2352 0%, var(--night-core) 55%, var(--night-edge) 100%);
+    color: #ffe3af;
+    font: 600 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    letter-spacing: 3px;
+    text-align: center;
+  }
+
+  #loading[hidden] {
+    display: none;
+  }
+
+  #loading .crystal {
+    width: 22px;
+    height: 22px;
+    margin: 0 auto;
+    background: #ffd05e;
+    box-shadow: 0 0 22px rgba(255, 208, 94, 0.7);
+    transform: rotate(45deg);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 0.55; transform: rotate(45deg) scale(0.85); }
+    50% { opacity: 1; transform: rotate(45deg) scale(1.08); }
+  }
+
+  /* Without JavaScript there is no isle, so say so plainly instead of leaving an empty sky. */
+  #noscript {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    padding: 24px;
+    background: var(--night-edge);
+    color: #fff2dc;
+    font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    text-align: center;
+  }
+
+  #noscript .card {
+    max-width: 460px;
+    padding: 24px 28px;
+    border: 1px solid rgba(255, 214, 166, 0.28);
+    border-radius: 16px;
+    background: rgba(34, 19, 52, 0.7);
+  }
+
+  #noscript h1 {
+    margin: 0 0 8px;
+    font-size: 20px;
+    color: #ffd8a8;
+  }
+
+  #noscript p {
+    margin: 0;
+    color: rgba(255, 240, 214, 0.8);
+  }
 </style>
 </head>
 <body>
+<div id="loading" role="status">
+  <div class="crystal"></div>
+  <span>BUILDING THE ISLE…</span>
+</div>
+<noscript>
+  <div id="noscript">
+    <div class="card">
+      <h1>Skyfall Isle needs JavaScript</h1>
+      <p>The isle is drawn and simulated in this page, with no build step and no network request. Enable JavaScript for this site and reload to play.</p>
+    </div>
+  </div>
+</noscript>
 <canvas id="game" aria-label="Skyfall Isle: a floating voxel isle in the sky where blocks only hold while they touch the heart. Mine the five sunshards and carry them back."></canvas>
+<aside id="howto" hidden aria-label="How to play Skyfall Isle">
+  <h2>HOW TO PLAY</h2>
+  <p class="goal">GOAL · MINE 5 SUNSHARDS, CARRY THEM TO THE SKYHEART</p>
+  <ol>
+    <li>Mine the five sunshards: two hang past the rim, three are buried in the stone.</li>
+    <li>Carry each shard to the Skyheart at the middle; stand close and it takes them one at a time.</li>
+    <li>Build only on solid ground — a block with nothing holding it drops into the sky.</li>
+  </ol>
+  <p class="keys">A / D run · W or Space jump · left click mine (hold to crack deeper) · right click build · 1–4 choose a block · P pause · M mute · R restart</p>
+  <p class="shortcuts" aria-label="Keyboard shortcuts">
+    <kbd>A</kbd><kbd>D</kbd> run
+    <kbd>W</kbd>/<kbd>Space</kbd> jump
+    <kbd>LMB</kbd> mine
+    <kbd>RMB</kbd> build
+    <kbd>1</kbd>–<kbd>4</kbd>/<kbd>Q</kbd><kbd>E</kbd> block
+    <kbd>P</kbd> pause
+    <kbd>M</kbd> mute
+    <kbd>V</kbd> volume
+    <kbd>R</kbd> restart
+  </p>
+</aside>
 <script type="module" src="./src/main.js"></script>
+<script>
+// The loading message disappears when the game module sets [hidden] on it.
+// The CSS rule #loading[hidden] { display: none; } handles the actual hiding.
+// This script just ensures the [hidden] attribute mechanism is available.
+</script>
 </body>
 </html>
